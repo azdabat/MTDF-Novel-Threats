@@ -13,11 +13,11 @@
 //   separate suppression models — cannot share a single composite.
 //
 // DECOMPOSITION TRACKER:
-//   Node → bash/sh/dash     | NodeJS_Bash_RCE        | 🔴 Pending
-//   Node → curl/wget/nc     | NodeJS_Downloader_RCE  | 🔴 Pending
-//   Node → python/ruby/perl | NodeJS_Interpreter_RCE | 🔴 Pending
-//   Node → powershell.exe   | NodeJS_PowerShell_RCE  | 🔴 Pending
-//   Node → certutil/mshta   | NodeJS_LOLBin_RCE      | 🔴 Pending
+//   Node → bash/sh/dash     | NodeJS_Bash_RCE        | Pending
+//   Node → curl/wget/nc     | NodeJS_Downloader_RCE  | Pending
+//   Node → python/ruby/perl | NodeJS_Interpreter_RCE | Pending
+//   Node → powershell.exe   | NodeJS_PowerShell_RCE  | Pending
+//   Node → certutil/mshta   | NodeJS_LOLBin_RCE      | Pending
 //
 // FIXES (MTDF-Detection-Tests pipeline, Nov 2026):
 //   [FIX-1] HIGH   IsManagedParent tested InitiatingProcessFileName, which the filter has

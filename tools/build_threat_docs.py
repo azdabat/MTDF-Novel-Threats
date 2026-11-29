@@ -19,13 +19,13 @@ RESULTS = os.path.join(tk.ROOT, "docs", "results.json")
 REPO = "azdabat/MTDF-Novel-Threats"
 
 STATUS = {   # key: (label, mermaid class, navigator colour, score)
-    "validated": ("✅ Validated", "ok", "#2ea043", 100),
-    "partial":   ("🟡 Partly validated", "part", "#d29922", 70),
-    "failing":   ("❌ Failing", "bad", "#f85149", 40),
-    "awaiting":  ("⏳ Awaiting first run", "wait", "#d29922", 50),
-    "telemetry": ("🧪 Awaiting telemetry", "wait", "#d29922", 30),
-    "boundary":  ("⚠️ Coverage boundary", "edge", "#8b949e", 10),
-    "planned":   ("🔲 Planned", "todo", "#8b949e", 5),
+    "validated": ("Validated", "ok", "#2ea043", 100),
+    "partial":   ("Partly validated", "part", "#d29922", 70),
+    "failing":   ("Failing", "bad", "#f85149", 40),
+    "awaiting":  ("Awaiting first run", "wait", "#d29922", 50),
+    "telemetry": ("Awaiting telemetry", "wait", "#d29922", 30),
+    "boundary":  ("Coverage boundary", "edge", "#8b949e", 10),
+    "planned":   ("Planned", "todo", "#8b949e", 5),
 }
 
 
@@ -190,15 +190,15 @@ def build_threat(tdir, results, run_utc):
                 word = "silent" if silent else "fires"
                 r = by_test.get((n, tests[0].get("capture")))
                 if tests[0].get("capture") not in caps_now:
-                    cells.append(f"🧪 {word}")
+                    cells.append(f"no capture: {word}")
                 elif r is None:
-                    cells.append(f"⏳ {word}")
+                    cells.append(f"not run: {word}")
                 elif r["status"] in ("pass", "known"):
-                    cells.append(f"✅ {word}")
+                    cells.append(f"**pass: {word}**")
                 else:
-                    cells.append(f"❌ {word}")
+                    cells.append(f"FAIL: {word}")
             L.append(f"| **{v['id']}** {v['name']} | " + " | ".join(cells) + " |")
-        L += ["", "🧪 capture not registered yet · ⏳ test built, not run yet · ✅ passing · ❌ failing", ""]
+        L += ["", "no capture: capture not registered yet · not run: test built, not run yet · pass: passing · FAIL: failing", ""]
         L += ["<details><summary>Variant descriptions</summary>", "",
               "| Variant | What happens | Capture | Emulation |", "|---|---|---|---|"]
         for v in variants:
@@ -249,7 +249,7 @@ def build_threat(tdir, results, run_utc):
     if os.path.isfile(os.path.join(tdir, "docs", "deployment.md")):
         L.insert(-1, "- [Deployment](docs/deployment.md) — rollout order, tuning and what each detection needs in Defender and Sentinel")
     layer = f"https://raw.githubusercontent.com/{REPO}/main/docs/navigator/{slug}.json"
-    L += [f"🗺️ [ATT&CK Navigator layer](https://mitre-attack.github.io/attack-navigator/#layerURL="
+    L += [f"[ATT&CK Navigator layer](https://mitre-attack.github.io/attack-navigator/#layerURL="
           f"{urllib.parse.quote(layer, safe='')}) for this threat", ""]
     if t.get("references"):
         L += ["## References", ""] + [f"- [{r['title']}]({r['url']})" for r in t["references"]] + [""]

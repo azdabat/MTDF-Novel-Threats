@@ -79,7 +79,7 @@ def write_step_summary(results, counts):
     path = os.environ.get("GITHUB_STEP_SUMMARY")
     if not path:
         return
-    icon = {"pass": "✅", "fail": "❌", "error": "💥", "known": "⚠️"}
+    icon = {"pass": "PASS", "fail": "FAIL", "error": "ERROR", "known": "KNOWN"}
     lines = ["## Detection test results", "",
              f"**{counts['pass']} passed** · {counts['fail']} failed · {counts['error']} errors · "
              f"{counts['known']} known issues · {counts['blocking']} blocking", "",

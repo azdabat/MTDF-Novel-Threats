@@ -62,7 +62,7 @@ One row per way the threat operates. Each row has `stage`, `vector`, `techniques
 
 Optional `cousins: [{name, url}]` links related detections elsewhere (for example in MTDF-Detection-Tests).
 
-The README shows each row's status from the last test run: ✅ validated · 🟡 partly · ⏳ awaiting run · 🧪 awaiting telemetry · ❌ failing · ⚠️ boundary · 🔲 planned. The matrix can never claim more than the tests prove.
+The README shows each row's status from the last test run: validated, partly validated, awaiting first run, awaiting telemetry, failing, coverage boundary or planned. The matrix can never claim more than the tests prove.
 
 ### Variants
 
