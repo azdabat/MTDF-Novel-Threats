@@ -2,7 +2,7 @@
 
 **Type:** tradecraft · **Status:** active · **First seen:** 2023 (loader and C2 use in commodity and targeted campaigns) · **Platforms:** Windows, Linux
 
-> **Coverage:** 8 of 15 attack-surface rows validated against recorded telemetry · 11 have a detection · 9 detections · last run 2026-11-29 10:53 UTC
+> **Coverage:** 8 of 15 attack-surface rows validated against recorded telemetry · 11 have a detection · 9 detections · last run 2026-12-14 15:11 UTC
 
 ## Summary
 
