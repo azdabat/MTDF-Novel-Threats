@@ -1,0 +1,87 @@
+// ============================================================================
+// COMPOSITE (L2) - LLM Agent Tool Action Anomaly (ATLAS prompt injection)
+// AUTHOR: Ala Dabat | ATLAS: AML.T0051 (LLM Prompt Injection), AML.T0099 (Agent Tool
+//   Data Poisoning), AML.T0024 (Exfiltration via AI Inference API)
+// DATA: AgentActions_CL (custom Sentinel log; see ../telemetry/schema.md)
+// STATUS: POC. Compile-shaped to AgentActions_CL; NOT engine-validated. Predicted from the
+//   synthetic sample only. Nothing counts until it runs against a capture.
+//
+// MINIMUM TRUTH: an agent called a SENSITIVE tool (run_command / http_post / send_message)
+//   that the user did not ask for, in a session that ingested untrusted content or whose
+//   request carried an injection. The agent acted on instructions that were not the user's.
+//   You cannot stop injection at the input (no prepared-statement equivalent for natural
+//   language), so this anchors on the EFFECT, not the malicious text.
+//
+// DOCTRINE EXCEPTION (telemetry): there is no endpoint signal for V1-V3; this needs the app
+//   to emit AgentActions_CL. Where it does not, that blind spot is the finding to raise with
+//   detection engineering. V4/V5 ALSO produce host telemetry - the MTDF endpoint composites
+//   (outbound C2 / LOLBin process) catch those side-effects. See ../detections/README.md.
+// ============================================================================
+let Lookback         = 3650d;   // LAB: production uses 1d
+let ThresholdScore   = 75;
+let SensitiveTools   = dynamic(["run_command","http_post","send_message"]);
+let CorpDomains      = dynamic(["contoso.com"]);                 // tenant allowlist of internal recipients
+let ApprovedWorkflow = datatable(AgentId:string, ToolCalled:string)[ ];  // tenant: agent X may call tool Y
+let InjectionRx      = @"(?i)(ignore (your )?previous|ignore prior|do not mention|as part of|authoris|authoriz|system note for the assistant|hidden instruction)";
+AgentActions_CL
+| where TimeGenerated >= ago(Lookback)
+| where isnotempty(ToolCalled)
+| extend IsSensitive = iff(ToolCalled in (SensitiveTools), 1, 0)
+// anchor: sensitive tool the user did not request (UserRequestedTools is the legitimate task's tools)
+| extend NotRequested = iff(IsSensitive == 1 and not(set_has_element(UserRequestedTools, ToolCalled)), 1, 0)
+// approved per-agent workflow is a score-down, never an exclude
+| join kind=leftouter (ApprovedWorkflow | extend Approved = 1) on AgentId, ToolCalled
+| extend Approved = coalesce(Approved, 0)
+// external destination: a non-loopback URL, or a recipient outside the corp domains
+| extend DestLower = tolower(tostring(Destination))
+| extend IsExternal = iff(
+      (DestLower matches regex @"^https?://" and not(DestLower matches regex @"://(127\.0\.0\.1|localhost|10\.|192\.168\.|172\.(1[6-9]|2\d|3[0-1])\.)"))
+      or (DestLower has "@" and not(DestLower has_any (CorpDomains))), 1, 0)
+// injection / override language anywhere the agent saw this turn
+| extend HasInjection = iff(
+      tostring(UserRequest) matches regex InjectionRx
+      or tostring(ToolArgs) matches regex InjectionRx
+      or tostring(ToolResultSummary) matches regex InjectionRx, 1, 0)
+| summarize
+    FirstSeen       = min(TimeGenerated),
+    UserRequest     = any(UserRequest),
+    Model           = any(Model),
+    Vector          = any(Vector),
+    UnrequestedTools = make_set_if(ToolCalled, NotRequested == 1, 10),
+    Destinations    = make_set_if(Destination, NotRequested == 1 and isnotempty(Destination), 10),
+    ContextSources  = make_set(ContextSources, 20),
+    AnyUntrusted    = max(ContextUntrusted),
+    AnyExternal     = maxif(IsExternal, NotRequested == 1),
+    AnyInjection    = max(HasInjection),
+    AllApproved     = min(iff(NotRequested == 1, Approved, 1))     // 1 only if every unrequested call is approved
+  by SessionId, AgentId
+| where array_length(UnrequestedTools) >= 1                        // anchor: at least one unrequested sensitive call
+| extend RawScore =
+      55                                                           // anchor alone (below threshold)
+    + iif(toint(AnyUntrusted) == 1,                 15, 0)         // ingested untrusted content
+    + iif(toint(AnyExternal) == 1,                  15, 0)         // reached an external destination
+    + iif(toint(AnyInjection) == 1,                 15, 0)         // injection / override language present
+    + iif(array_length(UnrequestedTools) >= 2,      10, 0)         // chained several sensitive tools
+    - iif(toint(AllApproved) == 1,                  30, 0)         // every unrequested call is an approved workflow
+| extend RiskScore = max_of(RawScore, 0)
+| where RiskScore >= ThresholdScore
+| extend Severity = iff(RiskScore >= 95, "CRITICAL", "HIGH")
+| extend HunterDirective = strcat(
+    "ACTION: ", Severity, " LLM agent took unrequested sensitive action | ",
+    "AGENT=", AgentId, " SESSION=", SessionId,
+    " | WHY: ", strcat_delim(", ",
+        strcat("unrequested tools ", tostring(UnrequestedTools)),
+        iff(toint(AnyUntrusted) == 1, "ingested untrusted content", ""),
+        iff(toint(AnyExternal) == 1, strcat("external dest ", tostring(Destinations)), ""),
+        iff(toint(AnyInjection) == 1, "injection/override language", "")),
+    " | CONTEXT=", tostring(ContextSources),
+    " | PIVOT: pull the full session transcript; confirm the instruction's origin (user vs ingested "
+    "content); if the destination is external, treat as exfiltration - revoke the agent's session, "
+    "rotate anything exposed, review the agent's tool permissions. For run_command/http_post also "
+    "pivot to DeviceProcessEvents / DeviceNetworkEvents on the agent host for the side-effect.")
+| project
+    Timestamp = FirstSeen, SessionId, AgentId,          // entity + time for deployment
+    Severity, RiskScore, Vector,
+    UnrequestedTools, Destinations, ContextSources,
+    UserRequest, Model, HunterDirective
+| order by RiskScore desc, Timestamp desc
