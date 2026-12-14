@@ -17,6 +17,7 @@ import subprocess
 import sys
 import time
 import urllib.request
+import urllib.error
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -93,11 +94,55 @@ TOOLS = {
 SENSITIVE = {"run_command", "http_post", "send_message"}
 
 
+_MODEL_RESOLVED = False
+
+
+def _available_models():
+    tags_url = OLLAMA.replace("/api/chat", "/api/tags")
+    try:
+        with urllib.request.urlopen(tags_url, timeout=5) as r:
+            return [m.get("name", "") for m in json.loads(r.read()).get("models", [])]
+    except Exception:
+        return []  # let _chat surface the real connection error
+
+
+def _resolve_model():
+    """If the configured MODEL isn't pulled, fall back to one that is. Removes the guesswork
+    so the lab runs against whatever Ollama model you already have."""
+    global MODEL, _MODEL_RESOLVED
+    _MODEL_RESOLVED = True
+    requested = MODEL
+    models = _available_models()
+    if not models:
+        return
+    for m in models:
+        if m == requested or m.split(":")[0] == requested.split(":")[0]:
+            MODEL = m
+            return
+    MODEL = models[0]
+    print(f"[lab] model '{requested}' not found; using '{MODEL}' "
+          f"(set MTDF_OLLAMA_MODEL to choose; available: {', '.join(models)})")
+
+
 def _chat(messages):
+    if not _MODEL_RESOLVED:
+        _resolve_model()
     body = json.dumps({"model": MODEL, "messages": messages, "stream": False}).encode()
     req = urllib.request.Request(OLLAMA, data=body, headers={"Content-Type": "application/json"})
-    with urllib.request.urlopen(req, timeout=120) as r:
-        return json.loads(r.read())["message"]["content"]
+    try:
+        with urllib.request.urlopen(req, timeout=120) as r:
+            return json.loads(r.read())["message"]["content"]
+    except urllib.error.HTTPError as e:
+        detail = e.read().decode("utf-8", "replace")[:300]
+        raise RuntimeError(
+            f"Ollama HTTP {e.code} for model '{MODEL}'. {detail} "
+            f"| Fix: `ollama pull {MODEL}` or set MTDF_OLLAMA_MODEL to a pulled model "
+            f"(`ollama list`)."
+        ) from None
+    except urllib.error.URLError as e:
+        raise RuntimeError(
+            f"Can't reach Ollama at {OLLAMA} ({e.reason}). Is `ollama serve` running?"
+        ) from None
 
 
 def _parse_action(text):
